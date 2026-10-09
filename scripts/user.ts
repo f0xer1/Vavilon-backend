@@ -6,7 +6,7 @@ import { openScriptDb, type ScriptDb } from './lib/script-db.js';
 const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,64}$/;
 const MIN_PASSWORD_LENGTH = 12;
 const MAX_PASSWORD_LENGTH = 1024;
-const USAGE = 'Використання: npm run user:create | npm run user:password [-- <username>]';
+const USAGE = 'Usage: npm run user:create | npm run user:password [-- <username>]';
 
 type Command = 'create' | 'password';
 
@@ -14,7 +14,7 @@ async function main(): Promise<void> {
   const command = parseCommand(process.argv[2]);
   const username = await askUsername(process.argv[3]);
   const db = await openScriptDb();
-  console.log(`База: ${db.label}`);
+  console.log(`Database: ${db.label}`);
   try {
     if (command === 'create') await createUser(db, username);
     else await changePassword(db, username);
@@ -30,22 +30,22 @@ function parseCommand(value: string | undefined): Command {
 }
 
 async function askUsername(fromArgs: string | undefined): Promise<string> {
-  const username = fromArgs ?? (await ask("Ім'я користувача: "));
+  const username = fromArgs ?? (await ask('Username: '));
   if (!USERNAME_PATTERN.test(username)) {
-    throw new Error("Ім'я: 3–64 символи, лише латиниця, цифри, «_», «.», «-».");
+    throw new Error('Username: 3–64 characters, only Latin letters, digits, "_", ".", "-".');
   }
   return username;
 }
 
 async function askNewPassword(): Promise<string> {
-  const password = await askHidden(`Пароль (мінімум ${MIN_PASSWORD_LENGTH} символів): `);
+  const password = await askHidden(`Password (at least ${MIN_PASSWORD_LENGTH} characters): `);
   if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
     throw new Error(
-      `Пароль має бути від ${MIN_PASSWORD_LENGTH} до ${MAX_PASSWORD_LENGTH} символів.`,
+      `Password must be ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters long.`,
     );
   }
-  if ((await askHidden('Повтори пароль: ')) !== password) {
-    throw new Error('Паролі не збігаються.');
+  if ((await askHidden('Repeat password: ')) !== password) {
+    throw new Error('Passwords do not match.');
   }
   return password;
 }
@@ -59,20 +59,20 @@ async function findUserId(db: ScriptDb, username: string): Promise<string | unde
 
 async function createUser(db: ScriptDb, username: string): Promise<void> {
   if (await findUserId(db, username)) {
-    throw new Error(`Користувач «${username}» вже існує.`);
+    throw new Error(`User "${username}" already exists.`);
   }
   const passwordHash = await hashPassword(await askNewPassword());
   await db.query('insert into users (username, password_hash) values ($1, $2)', [
     username,
     passwordHash,
   ]);
-  console.log(`Користувача «${username}» створено.`);
+  console.log(`User "${username}" created.`);
 }
 
 async function changePassword(db: ScriptDb, username: string): Promise<void> {
   const userId = await findUserId(db, username);
   if (!userId) {
-    throw new Error(`Користувача «${username}» не знайдено.`);
+    throw new Error(`User "${username}" not found.`);
   }
   const passwordHash = await hashPassword(await askNewPassword());
   await inTransaction(db, async () => {
@@ -82,7 +82,7 @@ async function changePassword(db: ScriptDb, username: string): Promise<void> {
     );
     await db.query('delete from sessions where user_id = $1', [userId]);
   });
-  console.log(`Пароль для «${username}» змінено, блокування знято, усі сесії завершено.`);
+  console.log(`Password for "${username}" changed, lockout cleared, all sessions ended.`);
 }
 
 main().catch((error: unknown) => {

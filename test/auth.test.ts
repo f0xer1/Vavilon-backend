@@ -41,7 +41,7 @@ async function storedLockout() {
 }
 
 describe('login', () => {
-  it('правильний пароль → токен, у базі лише хеш', async () => {
+  it('correct password → token, only its hash is stored', async () => {
     const res = await attempt(PASSWORD);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { token: string; username: string; expiresAt: number };
@@ -54,7 +54,7 @@ describe('login', () => {
     expect(sessions).toEqual([{ token_hash: hashToken(body.token) }]);
   });
 
-  it('неправильний пароль і неіснуючий користувач → однакова відповідь 401', async () => {
+  it('wrong password and unknown user → the same 401 response', async () => {
     const wrong = await attempt(WRONG_PASSWORD);
     const unknown = await attempt(PASSWORD, 'nobody');
     expect(wrong.status).toBe(401);
@@ -63,7 +63,7 @@ describe('login', () => {
     expect(await unknown.json()).toEqual({ error: 'invalid_credentials' });
   });
 
-  it('криве тіло → 400', async () => {
+  it('malformed body → 400', async () => {
     const missingPassword = await request(ctx, '/api/auth/login', { body: { username: USER } });
     expect(missingPassword.status).toBe(400);
 
@@ -77,13 +77,13 @@ describe('login', () => {
     expect(await notJson.json()).toEqual({ error: 'bad_request' });
   });
 
-  it('тривалість блокування: 1, 2, 4, 8, далі 15 хв', () => {
+  it('lockout duration: 1, 2, 4, 8, then 15 min', () => {
     expect([4, 5, 6, 7, 8, 9, 20].map(lockDurationMs)).toEqual(
       [0, 1, 2, 4, 8, 15, 15].map((minutes) => minutes * MINUTE),
     );
   });
 
-  it('після 5 невдач вхід заблоковано навіть з правильним паролем; потім розблоковується', async () => {
+  it('after 5 failures login is locked even with the correct password, then unlocks', async () => {
     await failLogins(MAX_FAILED_LOGINS);
 
     expect((await attempt(PASSWORD)).status).toBe(401);
@@ -95,7 +95,7 @@ describe('login', () => {
     expect(await storedLockout()).toEqual({ failed_logins: 0, locked_until: null });
   });
 
-  it('шоста невдача після розблокування блокує вже на 2 хвилини', async () => {
+  it('the sixth failure after unlocking locks for 2 minutes', async () => {
     await failLogins(MAX_FAILED_LOGINS);
     ctx.clock.advance(MINUTE);
     await failLogins(1);
@@ -106,13 +106,13 @@ describe('login', () => {
     expect((await attempt(PASSWORD)).status).toBe(200);
   });
 
-  it('спроби під час блокування не рахуються', async () => {
+  it('attempts during a lockout are not counted', async () => {
     await failLogins(MAX_FAILED_LOGINS);
     await failLogins(3);
     expect((await storedLockout())?.failed_logins).toBe(MAX_FAILED_LOGINS);
   });
 
-  it('блокування не зачіпає наявні сесії', async () => {
+  it('a lockout does not affect existing sessions', async () => {
     const { token } = await login(ctx, USER, PASSWORD);
     await failLogins(MAX_FAILED_LOGINS);
     expect((await request(ctx, '/api/auth/me', { token })).status).toBe(200);
@@ -120,7 +120,7 @@ describe('login', () => {
 });
 
 describe('session', () => {
-  it('me з токеном → username; без або з кривим → 401', async () => {
+  it('me with a token → username; missing or malformed → 401', async () => {
     const { token } = await login(ctx, USER, PASSWORD);
     const me = await request(ctx, '/api/auth/me', { token });
     expect(me.status).toBe(200);
@@ -133,7 +133,7 @@ describe('session', () => {
     expect(await forged.json()).toEqual({ error: 'unauthorized' });
   });
 
-  it('logout завершує тільки поточну сесію', async () => {
+  it('logout ends only the current session', async () => {
     const a = await login(ctx, USER, PASSWORD);
     const b = await login(ctx, USER, PASSWORD);
     const res = await request(ctx, '/api/auth/logout', { method: 'POST', token: a.token });
@@ -142,7 +142,7 @@ describe('session', () => {
     expect((await request(ctx, '/api/auth/me', { token: b.token })).status).toBe(200);
   });
 
-  it('logout-all завершує всі сесії', async () => {
+  it('logout-all ends every session', async () => {
     const a = await login(ctx, USER, PASSWORD);
     const b = await login(ctx, USER, PASSWORD);
     const res = await request(ctx, '/api/auth/logout-all', { method: 'POST', token: a.token });
@@ -151,14 +151,14 @@ describe('session', () => {
     expect((await request(ctx, '/api/auth/me', { token: b.token })).status).toBe(401);
   });
 
-  it('прострочений токен → 401 і сесія видаляється', async () => {
+  it('expired token → 401 and the session is deleted', async () => {
     const { token } = await login(ctx, USER, PASSWORD);
     ctx.clock.advance(SESSION_TTL_MS);
     expect((await request(ctx, '/api/auth/me', { token })).status).toBe(401);
     expect(await ctx.db.query('select id from sessions')).toEqual([]);
   });
 
-  it('сесія продовжується при використанні, але не частіше разу на добу', async () => {
+  it('a session is extended on use, at most once a day', async () => {
     const { token, expiresAt } = await login(ctx, USER, PASSWORD);
     const storedExpiry = async () => {
       const [row] = await ctx.db.query<{ expires_at: number }>(
@@ -176,7 +176,7 @@ describe('session', () => {
     expect(await storedExpiry()).toBe(ctx.clock.now() + SESSION_TTL_MS);
   });
 
-  it('активна сесія живе довше початкових 90 днів', async () => {
+  it('an active session outlives the initial 90 days', async () => {
     const { token } = await login(ctx, USER, PASSWORD);
     ctx.clock.advance(SESSION_REFRESH_INTERVAL_MS);
     await request(ctx, '/api/auth/me', { token });

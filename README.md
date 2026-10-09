@@ -1,89 +1,89 @@
 # Vavilon — backend
 
-API для Vavilon: вхід єдиного користувача і синхронізація даних між пристроями.
-Уся логіка повторень живе на клієнті; сервер — просте сховище записів (`records`) з курсором синхронізації.
+API for Vavilon: sign-in for a single user and data sync between devices.
+All spaced-repetition logic lives on the client; the server is a plain record store (`records`) with a sync cursor.
 
-Стек: Hono на Vercel Functions, Neon Postgres (HTTP-драйвер), zod, TypeScript 7, Biome, Vitest + PGlite.
+Stack: Hono on Vercel Functions, Neon Postgres (HTTP driver), zod, TypeScript 7, Biome, Vitest + PGlite.
 
-## Локальний запуск
+## Running locally
 
-Потрібен Node.js 22+. Без `DATABASE_URL` усе працює з локальним PGlite (Postgres у WASM) у `.data/pglite` — Docker і акаунти не потрібні.
+Requires Node.js 22+. Without `DATABASE_URL` everything runs on a local PGlite (Postgres in WASM) in `.data/pglite` — no Docker and no accounts needed.
 
 ```bash
 npm install
-npm run migrate        # створює локальну базу
-npm run user:create    # логін і пароль вводяться в терміналі
+npm run migrate        # creates the local database
+npm run user:create    # username and password are entered in the terminal
 npm run dev            # http://localhost:8787
 ```
 
-PGlite відкривається лише одним процесом, тому `migrate` і `user:*` запускаються, коли dev-сервер зупинений.
-Скинути локальну базу: зупинити сервер і видалити `.data/`.
+PGlite can be opened by one process only, so run `migrate` and `user:*` while the dev server is stopped.
+To reset the local database: stop the server and delete `.data/`.
 
-## Змінні середовища
+## Environment variables
 
-Локально їх можна покласти в `.env` (приклад — `.env.example`).
+Locally they can go into `.env` (see `.env.example`).
 
-| Змінна | Опис |
+| Variable | Description |
 |---|---|
-| `DATABASE_URL` | Рядок підключення до Neon (Dashboard → Connect). Без нього — локальний PGlite. |
-| `FRONTEND_ORIGINS` | Origin-и фронтенду через кому, напр. `https://<frontend>.vercel.app`. Лише їм дозволені запити (CORS). Локально за замовчуванням `http://localhost:5173`. |
+| `DATABASE_URL` | Neon connection string (Dashboard → Connect). Without it, the local PGlite is used. |
+| `FRONTEND_ORIGINS` | Comma-separated frontend origins, e.g. `https://<frontend>.vercel.app`. Only they may send requests (CORS). Defaults to `http://localhost:5173` locally. |
 
-## Міграції
+## Migrations
 
-SQL-файли в `migrations/` застосовуються за алфавітом, кожен в окремій транзакції; застосовані записуються в таблицю `_migrations`.
-
-```bash
-npm run migrate    # з DATABASE_URL — у Neon, без нього — у локальний PGlite
-```
-
-Для міграцій у Neon краще брати пряме (не `-pooler`) підключення.
-
-## Користувач
-
-Реєстрації немає. Користувач створюється тільки з консолі; пароль вводиться приховано, мінімум 12 символів.
+SQL files in `migrations/` are applied in alphabetical order, each in its own transaction; applied ones are recorded in the `_migrations` table.
 
 ```bash
-npm run user:create            # або: npm run user:create -- <username>
-npm run user:password          # новий пароль; знімає блокування і завершує всі сесії
+npm run migrate    # with DATABASE_URL into Neon, without it into the local PGlite
 ```
 
-Без терміналу (наприклад, у скрипті) логін і пароль читаються зі stdin по рядку: логін, пароль, повтор пароля.
+For migrations in Neon prefer the direct (not `-pooler`) connection.
 
-## Деплой (Vercel + Neon)
+## User
 
-1. **Neon**: створити проєкт, скопіювати рядок підключення.
-2. Локально з `DATABASE_URL` у `.env`: `npm run migrate`, потім `npm run user:create`.
-3. **Vercel**: імпортувати репозиторій. Hono визначається автоматично (точка входу — `src/index.ts`), `vercel.json` не потрібен.
+There is no registration. The user is created from the console only; the password is entered hidden, at least 12 characters.
+
+```bash
+npm run user:create            # or: npm run user:create -- <username>
+npm run user:password          # new password; clears the lockout and ends all sessions
+```
+
+Without a terminal (e.g. in a script) the username and password are read from stdin line by line: username, password, password again.
+
+## Deploy (Vercel + Neon)
+
+1. **Neon**: create a project and copy the connection string.
+2. Locally with `DATABASE_URL` in `.env`: `npm run migrate`, then `npm run user:create`.
+3. **Vercel**: import the repository. Hono is detected automatically (entry point `src/index.ts`), no `vercel.json` needed.
 4. Vercel → Settings → Environment Variables: `DATABASE_URL`, `FRONTEND_ORIGINS`.
-5. Перевірити: `curl https://<backend>.vercel.app/api/health` → `{"ok":true}`.
+5. Check: `curl https://<backend>.vercel.app/api/health` → `{"ok":true}`.
 
-### Окрема роль з мінімальними правами (необов'язково)
+### Separate least-privilege role (optional)
 
-Щоб застосунок не мав прав на зміну схеми, створіть у Neon окрему роль (SQL Editor, від власника бази) і використовуйте її рядок підключення у Vercel. Міграції запускайте від власника.
+To keep the app from altering the schema, create a separate role in Neon (SQL Editor, as the database owner) and use its connection string in Vercel. Run migrations as the owner.
 
 ```sql
-create role vavilon_app with login password '<довгий випадковий пароль>';
+create role vavilon_app with login password '<long random password>';
 grant usage on schema public to vavilon_app;
 grant select, insert, update, delete on users, sessions, records to vavilon_app;
 grant usage, select on sequence records_version_seq to vavilon_app;
 ```
 
-Пароль можна згенерувати так: `openssl rand -base64 32`. Після міграцій з новими таблицями права треба видати й на них.
+A password can be generated with `openssl rand -base64 32`. After migrations that add tables, grant privileges on them too.
 
 ## API
 
-Усе, крім `/api/health` і `/api/auth/login`, вимагає заголовок `Authorization: Bearer <token>`.
+Everything except `/api/health` and `/api/auth/login` requires the `Authorization: Bearer <token>` header.
 
-| Метод і шлях | Тіло | Відповідь |
+| Method and path | Body | Response |
 |---|---|---|
 | `GET /api/health` | — | `200 { ok: true }` |
-| `POST /api/auth/login` | `{ username, password }` | `200 { token, username, expiresAt }` або `401 { error: "invalid_credentials" }` |
+| `POST /api/auth/login` | `{ username, password }` | `200 { token, username, expiresAt }` or `401 { error: "invalid_credentials" }` |
 | `GET /api/auth/me` | — | `200 { username }` |
 | `POST /api/auth/logout` | — | `204` |
 | `POST /api/auth/logout-all` | — | `204` |
 | `POST /api/sync` | `{ cursor: string \| null, changes: SyncRecord[] }` (≤ 500) | `200 { cursor, changes: SyncRecord[], hasMore }` (≤ 1000) |
 
-`expiresAt` — мілісекунди від epoch.
+`expiresAt` is milliseconds since the epoch.
 
 ```ts
 type SyncRecord = {
@@ -95,57 +95,57 @@ type SyncRecord = {
 };
 ```
 
-- `id` — 1..64 символи, `updatedAt` / `deletedAt` — цілі мілісекунди, `data` — до 100 КБ у JSON.
-- Сервер в одній транзакції (з блокуванням на користувача) записує зміни: запис оновлюється, лише якщо вхідний `updatedAt` більший за збережений; з кількох версій одного запису в порції береться найновіша.
-- Потім повертає всі записи, змінені після `cursor`, по зростанню. Якщо нового нічого немає — той самий `cursor`. `hasMore: true` — треба одразу запитати ще раз з новим `cursor`.
-- Повторний запит безпечний.
+- `id` is 1..64 characters, `updatedAt` / `deletedAt` are integer milliseconds, `data` is up to 100 KB of JSON.
+- The server writes the changes in one transaction (with a per-user lock): a record is updated only if the incoming `updatedAt` is greater than the stored one; of several versions of one record in a batch, the newest wins.
+- It then returns all records changed after `cursor` in ascending order. If there is nothing new, the same `cursor` comes back. `hasMore: true` means ask again right away with the new `cursor`.
+- Retrying a request is safe.
 
-Помилки: `400 { error: "bad_request" }`, `401 { error: "unauthorized" }`, `404 { error: "not_found" }`, `413 { error: "too_large" }` (тіло > 2 МБ), `500 { error: "internal" }`.
+Errors: `400 { error: "bad_request" }`, `401 { error: "unauthorized" }`, `404 { error: "not_found" }`, `413 { error: "too_large" }` (body > 2 MB), `500 { error: "internal" }`.
 
-## Безпека
+## Security
 
-- Реєстрації немає; користувач створюється з консолі.
-- Паролі — scrypt (N=2^17, r=8, p=1) із сіллю, порівняння за сталий час.
-- Однакова відповідь на будь-яку невдалу спробу входу; для неіснуючого чи заблокованого користувача пароль перевіряється проти випадкового хешу-заглушки, щоб час відповіді був однаковий.
-- Після 5 невдач поспіль вхід блокується на 1 → 2 → 4 → 8 → 15 хв; наявні сесії це не зачіпає.
-- Токен сесії — 32 випадкові байти; у базі зберігається лише SHA-256. Сесія живе 90 днів і продовжується при використанні (не частіше разу на добу).
-- CORS тільки для `FRONTEND_ORIGINS`; cookie не використовуються.
-- `Cache-Control: no-store`, безпечні заголовки, ліміт тіла 2 МБ, валідація всіх входів, лише параметризовані запити, без деталей помилок у відповідях; заголовок `Authorization` не логується.
+- No registration; the user is created from the console.
+- Passwords use scrypt (N=2^17, r=8, p=1) with a salt and constant-time comparison.
+- Every failed sign-in gets the same response; for an unknown or locked user the password is checked against a random dummy hash so the response time stays the same.
+- After 5 failures in a row sign-in is locked for 1 → 2 → 4 → 8 → 15 min; existing sessions are not affected.
+- The session token is 32 random bytes; only its SHA-256 is stored. A session lives 90 days and is extended on use (at most once a day).
+- CORS only for `FRONTEND_ORIGINS`; no cookies are used.
+- `Cache-Control: no-store`, secure headers, 2 MB body limit, validation of every input, parameterized queries only, no error details in responses; the `Authorization` header is never logged.
 
-## Перевірки
+## Checks
 
 ```bash
-npm run check      # типи (tsc) + Biome + тести
-npm run format     # форматування
+npm run check      # types (tsc) + Biome + tests
+npm run format     # formatting
 ```
 
-## Структура
+## Structure
 
 ```
-migrations/             SQL-міграції
+migrations/             SQL migrations
 scripts/
-  migrate.ts            застосувати міграції
-  user.ts               створити користувача / змінити пароль
-  lib/                  підключення до бази для скриптів, ввід з консолі
+  migrate.ts            apply migrations
+  user.ts               create a user / change the password
+  lib/                  database connection for scripts, console input
 src/
-  index.ts              точка входу для Vercel
-  dev.ts                локальний сервер
-  app.ts                збірка застосунку
-  config.ts             змінні середовища
-  types.ts              спільні типи
-  http/                 middleware, помилки, розбір тіла запиту
+  index.ts              Vercel entry point
+  dev.ts                local server
+  app.ts                app assembly
+  config.ts             environment variables
+  types.ts              shared types
+  http/                 middleware, errors, request body parsing
   auth/
     routes.ts           /api/auth/*
-    login.ts            вхід
-    lockout.ts          блокування після невдалих спроб
-    sessions.ts         сесії
-    middleware.ts       перевірка токена
+    login.ts            sign-in
+    lockout.ts          lockout after failed attempts
+    sessions.ts         sessions
+    middleware.ts       token check
     password.ts         scrypt
-    token.ts            токени
+    token.ts            tokens
   sync/
     routes.ts           POST /api/sync
-    schema.ts           валідація
-    store.ts            SQL синхронізації
-  db/                   Neon / PGlite, міграції
-test/                   тести (PGlite у пам'яті)
+    schema.ts           validation
+    store.ts            sync SQL
+  db/                   Neon / PGlite, migrations
+test/                   tests (in-memory PGlite)
 ```

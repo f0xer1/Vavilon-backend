@@ -19,22 +19,22 @@ serve({ fetch: app.fetch, port }, (info) => {
 async function openDevDb(): Promise<Db> {
   const databaseUrl = process.env.DATABASE_URL;
   if (databaseUrl) {
-    console.log('База: Neon (DATABASE_URL). Міграції — через `npm run migrate`.');
+    console.log('Database: Neon (DATABASE_URL). Run migrations with `npm run migrate`.');
     return createNeonDb(databaseUrl);
   }
 
   const pg = openLocalPglite();
   const applied = await runMigrations(pgliteExecutor(pg));
-  if (applied.length > 0) console.log(`Застосовано міграції: ${applied.join(', ')}`);
+  if (applied.length > 0) console.log(`Applied migrations: ${applied.join(', ')}`);
   const db = createPgliteDb(pg);
   await warnIfNoUsers(db);
-  console.log(`База: PGlite (${LOCAL_DATA_DIR}).`);
+  console.log(`Database: PGlite (${LOCAL_DATA_DIR}).`);
   return db;
 }
 
 async function warnIfNoUsers(db: Db): Promise<void> {
   const [row] = await db.query<{ count: number }>('select count(*)::int as count from users');
   if (row?.count === 0) {
-    console.log('Користувачів ще немає: зупини сервер і виконай `npm run user:create`.');
+    console.log('No users yet: stop the server and run `npm run user:create`.');
   }
 }

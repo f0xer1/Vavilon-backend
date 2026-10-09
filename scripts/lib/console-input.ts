@@ -31,7 +31,7 @@ async function readPipedLine(): Promise<string> {
     pipedInput = { reader, lines: reader[Symbol.asyncIterator]() };
   }
   const { value, done } = await pipedInput.lines.next();
-  if (done) throw new Error('Вхідні дані закінчились раніше, ніж очікувалось.');
+  if (done) throw new Error('Input ended earlier than expected.');
   return value;
 }
 
@@ -63,7 +63,7 @@ function readHiddenFromTerminal(question: string): Promise<string> {
         }
         if (char === CTRL_C) {
           stopReading('');
-          reject(new Error('Скасовано.'));
+          reject(new Error('Cancelled.'));
           return;
         }
         value = applyKeystroke(value, char);

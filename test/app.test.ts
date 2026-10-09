@@ -26,7 +26,7 @@ describe('app', () => {
     expect(res.headers.get('x-frame-options')).toBe('DENY');
   });
 
-  it('CORS: дозволений origin отримує заголовки', async () => {
+  it('CORS: an allowed origin gets the headers', async () => {
     const res = await request(ctx, '/api/health', { origin: ORIGIN });
     expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
 
@@ -46,7 +46,7 @@ describe('app', () => {
     expect(preflight.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('CORS: чужий origin не отримує дозволу', async () => {
+  it('CORS: a foreign origin is not allowed', async () => {
     const res = await request(ctx, '/api/health', { origin: FOREIGN_ORIGIN });
     expect(res.headers.get('access-control-allow-origin')).toBeNull();
 
@@ -58,20 +58,20 @@ describe('app', () => {
     expect(preflight.headers.get('access-control-allow-origin')).toBeNull();
   });
 
-  it('невідомий маршрут → 404 JSON', async () => {
+  it('unknown route → 404 JSON', async () => {
     const res = await request(ctx, '/api/nope');
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'not_found' });
   });
 
-  it('завелике тіло → 413', async () => {
+  it('oversized body → 413', async () => {
     const body = JSON.stringify({ username: 'x', password: 'y'.repeat(MAX_BODY_BYTES) });
     const res = await postRaw(ctx.app, '/api/auth/login', body);
     expect(res.status).toBe(413);
     expect(await res.json()).toEqual({ error: 'too_large' });
   });
 
-  it('несподівана помилка → 500 без деталей, але з no-store', async () => {
+  it('unexpected error → 500 without details but with no-store', async () => {
     const failing = createApp({
       db: {
         query: () => Promise.reject(new Error('secret details')),

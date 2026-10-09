@@ -35,7 +35,7 @@ async function openNeon(databaseUrl: string): Promise<ScriptDb> {
 function openLocal(): ScriptDb {
   const pg = openLocalPglite();
   return {
-    label: `PGlite (${LOCAL_DATA_DIR}) — dev-сервер має бути зупинений`,
+    label: `PGlite (${LOCAL_DATA_DIR}) — stop the dev server first`,
     ...pgliteExecutor(pg),
     async close() {
       await pg.close();

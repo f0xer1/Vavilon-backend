@@ -7,14 +7,14 @@ export interface Config {
 }
 
 const EnvSchema = z.object({
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL не задано'),
-  FRONTEND_ORIGINS: z.string().min(1, 'FRONTEND_ORIGINS не задано'),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is not set'),
+  FRONTEND_ORIGINS: z.string().min(1, 'FRONTEND_ORIGINS is not set'),
 });
 
 export function loadConfig(env: Record<string, string | undefined>): Config {
   const parsed = EnvSchema.safeParse(env);
   if (!parsed.success) {
-    throw new Error(`Некоректні змінні середовища: ${z.prettifyError(parsed.error)}`);
+    throw new Error(`Invalid environment variables: ${z.prettifyError(parsed.error)}`);
   }
   return {
     databaseUrl: parsed.data.DATABASE_URL,
@@ -29,7 +29,7 @@ export function parseOrigins(commaSeparated: string): string[] {
     .filter(Boolean);
   for (const origin of origins) {
     if (!isExactOrigin(origin)) {
-      throw new Error(`Некоректний origin у FRONTEND_ORIGINS: "${origin}"`);
+      throw new Error(`Invalid origin in FRONTEND_ORIGINS: "${origin}"`);
     }
   }
   return origins;

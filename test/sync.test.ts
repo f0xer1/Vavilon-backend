@@ -41,13 +41,13 @@ async function syncOk(cursor: string | null, changes: SyncRecord[] = [], auth = 
 }
 
 describe('sync', () => {
-  it('вимагає токен', async () => {
+  it('requires a token', async () => {
     expect((await sync({ cursor: null, changes: [] }, '')).status).toBe(401);
   });
 
-  it('push, потім pull з нуля повертає ті самі записи', async () => {
+  it('push, then pull from scratch returns the same records', async () => {
     const changes: SyncRecord[] = [
-      record('a', 1000, { front: 'pies', back: 'пес' }),
+      record('a', 1000, { front: 'żółw', back: 'turtle' }),
       { collection: 'settings', id: 'settings', updatedAt: 2000, deletedAt: null, data: { x: 1 } },
     ];
     const first = await syncOk(null, changes);
@@ -59,7 +59,7 @@ describe('sync', () => {
     expect(again.changes).toEqual(changes);
   });
 
-  it('нічого нового → порожньо і той самий курсор', async () => {
+  it('nothing new → empty and the same cursor', async () => {
     const { cursor } = await syncOk(null, [record('a', 1)]);
     expect(await syncOk(cursor)).toEqual({ cursor, changes: [], hasMore: false });
     expect(await syncOk(null, [], otherToken)).toEqual({
@@ -69,7 +69,7 @@ describe('sync', () => {
     });
   });
 
-  it('перемагає новіший updatedAt; старіший і рівний ігноруються', async () => {
+  it('newer updatedAt wins; older and equal are ignored', async () => {
     const { cursor } = await syncOk(null, [record('a', 2000, { v: 'new' })]);
 
     const older = await syncOk(cursor, [record('a', 1000, { v: 'old' })]);
@@ -82,7 +82,7 @@ describe('sync', () => {
     expect(BigInt(newer.cursor ?? 0)).toBeGreaterThan(BigInt(cursor ?? 0));
   });
 
-  it('дублікати в одній порції: зберігається найновіший', async () => {
+  it('duplicates in one batch: the newest is stored', async () => {
     const res = await syncOk(null, [
       record('a', 1, { v: 1 }),
       record('a', 3, { v: 3 }),
@@ -94,7 +94,7 @@ describe('sync', () => {
     ]);
   });
 
-  it('однаковий id у різних колекціях — різні записи', async () => {
+  it('the same id in different collections means different records', async () => {
     const res = await syncOk(null, [
       { collection: 'blocks', id: 'same', updatedAt: 1, deletedAt: null, data: { b: 1 } },
       { collection: 'courses', id: 'same', updatedAt: 1, deletedAt: null, data: { c: 1 } },
@@ -102,14 +102,14 @@ describe('sync', () => {
     expect(res.changes).toHaveLength(2);
   });
 
-  it('deletedAt зберігається і повертається', async () => {
+  it('deletedAt is stored and returned', async () => {
     const { cursor } = await syncOk(null, [record('a', 1000, { front: 'x' })]);
     const deleted = { ...record('a', 2000, { front: 'x' }), deletedAt: 2000 };
     const res = await syncOk(cursor, [deleted]);
     expect(res.changes).toEqual([deleted]);
   });
 
-  it('пагінація: інший пристрій тягне все з нуля без пропусків', async () => {
+  it('pagination: another device pulls everything from scratch without gaps', async () => {
     const total = MAX_PULL + 250;
     const all = Array.from({ length: total }, (_, i) => record(`r${i}`, i + 1));
     for (let i = 0; i < total; i += 500) await syncOk(null, all.slice(i, i + 500), otherToken);
@@ -124,7 +124,7 @@ describe('sync', () => {
     expect(ids.size).toBe(total);
   });
 
-  it('користувачі не бачать і не перезаписують записи одне одного', async () => {
+  it('users can neither see nor overwrite records of other users', async () => {
     await syncOk(null, [record('mine', 1, { secret: true })]);
     expect((await syncOk(null, [], otherToken)).changes).toEqual([]);
 
@@ -132,7 +132,7 @@ describe('sync', () => {
     expect((await syncOk(null)).changes).toEqual([record('mine', 1, { secret: true })]);
   });
 
-  it('валідація: криві запити → 400', async () => {
+  it('validation: malformed requests → 400', async () => {
     const bad: unknown[] = [
       {},
       { cursor: null },

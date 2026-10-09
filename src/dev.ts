@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server';
-import { createApp } from './app.js';
 import { loadDotEnvIfPresent, parseOrigins } from './config.js';
+import { createApp } from './create-app.js';
 import type { Db } from './db/db.js';
 import { runMigrations } from './db/migrations.js';
 import { createNeonDb } from './db/neon.js';

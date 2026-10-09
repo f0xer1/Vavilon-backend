@@ -53,9 +53,12 @@ Without a terminal (e.g. in a script) the username and password are read from st
 
 1. **Neon**: create a project and copy the connection string.
 2. Locally with `DATABASE_URL` in `.env`: `npm run migrate`, then `npm run user:create`.
-3. **Vercel**: import the repository. Hono is detected automatically (entry point `src/index.ts`), no `vercel.json` needed.
+3. **Vercel**: import the repository. Hono is detected automatically, no `vercel.json` needed.
 4. Vercel → Settings → Environment Variables: `DATABASE_URL`, `FRONTEND_ORIGINS`.
-5. Check: `curl https://<backend>.vercel.app/api/health` → `{"ok":true}`.
+5. Vercel → Settings → Functions → Function Region: the region closest to the Neon project.
+6. Check: `curl https://<backend>.vercel.app/api/health` → `{"ok":true}`.
+
+Vercel takes the first of `app`, `index`, `server` (in the root, then in `src/`) whose source imports `hono` as the entry point. That's why the app factory lives in `src/create-app.ts` and `src/index.ts` imports the `Hono` type. Vercel compiles TypeScript through a temporary `tsconfig.json` that extends ours, so `typeRoots` is set explicitly.
 
 ### Separate least-privilege role (optional)
 
@@ -130,7 +133,7 @@ scripts/
 src/
   index.ts              Vercel entry point
   dev.ts                local server
-  app.ts                app assembly
+  create-app.ts         app assembly
   config.ts             environment variables
   types.ts              shared types
   http/                 middleware, errors, request body parsing

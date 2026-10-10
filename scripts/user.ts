@@ -1,3 +1,4 @@
+import { clearLockoutQuery } from '../src/auth/lockout.js';
 import { hashPassword } from '../src/auth/password.js';
 import { inTransaction } from '../src/db/db.js';
 import { ask, askHidden, closeInput } from './lib/console-input.js';
@@ -76,10 +77,8 @@ async function changePassword(db: ScriptDb, username: string): Promise<void> {
   }
   const passwordHash = await hashPassword(await askNewPassword());
   await inTransaction(db, async () => {
-    await db.query(
-      'update users set password_hash = $2, failed_logins = 0, locked_until = null where id = $1',
-      [userId, passwordHash],
-    );
+    await db.query('update users set password_hash = $2 where id = $1', [userId, passwordHash]);
+    await db.query(clearLockoutQuery().text);
     await db.query('delete from sessions where user_id = $1', [userId]);
   });
   console.log(`Password for "${username}" changed, lockout cleared, all sessions ended.`);

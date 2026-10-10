@@ -46,7 +46,9 @@ export async function setupTest(): Promise<TestContext> {
     app,
     clock,
     reset: async () => {
-      await pg.exec('truncate users, sessions, records cascade');
+      await pg.exec(
+        'truncate users, sessions, records cascade; update login_lockout set failed_logins = 0, locked_until = null',
+      );
     },
     close: () => pg.close(),
   };

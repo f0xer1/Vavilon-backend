@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { lockDurationMs, MAX_FAILED_LOGINS } from '../src/auth/lockout.js';
+import { MAX_FAILED_LOGINS } from '../src/auth/lockout.js';
 import { hashToken, SESSION_REFRESH_INTERVAL_MS, SESSION_TTL_MS } from '../src/auth/token.js';
 import {
   createUser,
@@ -29,15 +29,15 @@ afterAll(() => ctx.close());
 const attempt = (password: string, username = USER) =>
   request(ctx, '/api/auth/login', { body: { username, password } });
 
-async function failLogins(times: number) {
-  for (let i = 0; i < times; i++) await attempt(WRONG_PASSWORD);
+async function failLogins(times: number, username = USER) {
+  for (let i = 0; i < times; i++) await attempt(WRONG_PASSWORD, username);
 }
 
 async function storedLockout() {
-  const [user] = await ctx.db.query<{ failed_logins: number; locked_until: number | null }>(
-    'select failed_logins, locked_until::float8 as locked_until from users',
+  const [lockout] = await ctx.db.query<{ failed_logins: number; locked_until: number | null }>(
+    'select failed_logins, locked_until::float8 as locked_until from login_lockout',
   );
-  return user;
+  return lockout;
 }
 
 describe('login', () => {
@@ -77,10 +77,15 @@ describe('login', () => {
     expect(await notJson.json()).toEqual({ error: 'bad_request' });
   });
 
-  it('lockout duration: 1, 2, 4, 8, then 15 min', () => {
-    expect([4, 5, 6, 7, 8, 9, 20].map(lockDurationMs)).toEqual(
-      [0, 1, 2, 4, 8, 15, 15].map((minutes) => minutes * MINUTE),
-    );
+  it('lockout duration: 1, 2, 4, 8, then 15 min', async () => {
+    await failLogins(MAX_FAILED_LOGINS - 1);
+    expect((await storedLockout())?.locked_until).toBeNull();
+
+    for (const minutes of [1, 2, 4, 8, 15, 15]) {
+      await failLogins(1);
+      expect((await storedLockout())?.locked_until).toBe(ctx.clock.now() + minutes * MINUTE);
+      ctx.clock.advance(minutes * MINUTE);
+    }
   });
 
   it('after 5 failures login is locked even with the correct password, then unlocks', async () => {
@@ -110,6 +115,23 @@ describe('login', () => {
     await failLogins(MAX_FAILED_LOGINS);
     await failLogins(3);
     expect((await storedLockout())?.failed_logins).toBe(MAX_FAILED_LOGINS);
+  });
+
+  it('failures with unknown usernames lock sign-in for every username', async () => {
+    for (let i = 0; i < MAX_FAILED_LOGINS; i++) await failLogins(1, `nobody-${i}`);
+
+    expect((await attempt(PASSWORD)).status).toBe(401);
+    ctx.clock.advance(MINUTE);
+    expect((await attempt(PASSWORD)).status).toBe(200);
+  });
+
+  it('parallel attempts cannot get past the limit', async () => {
+    const burst = Array.from({ length: 20 }, () => attempt(WRONG_PASSWORD));
+    const statuses = await Promise.all(burst.map(async (res) => (await res).status));
+
+    expect(new Set(statuses)).toEqual(new Set([401]));
+    expect((await storedLockout())?.failed_logins).toBe(MAX_FAILED_LOGINS);
+    expect((await attempt(PASSWORD)).status).toBe(401);
   });
 
   it('a lockout does not affect existing sessions', async () => {

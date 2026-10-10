@@ -109,8 +109,9 @@ Errors: `400 { error: "bad_request" }`, `401 { error: "unauthorized" }`, `404 { 
 
 - No registration; the user is created from the console.
 - Passwords use scrypt (N=2^17, r=8, p=1) with a salt and constant-time comparison.
-- Every failed sign-in gets the same response; for an unknown or locked user the password is checked against a random dummy hash so the response time stays the same.
-- After 5 failures in a row sign-in is locked for 1 → 2 → 4 → 8 → 15 min; existing sessions are not affected.
+- Every failed sign-in gets the same response; for an unknown user the password is checked against a random dummy hash, so an unknown and an existing user take the same time.
+- There is one user, so the lockout is shared by every username, known or not: after 5 failures in a row sign-in is locked for 1 → 2 → 4 → 8 → 15 min; existing sessions are not affected.
+- Each attempt is reserved with one atomic `update` before the password is hashed, so parallel requests can't get past the limit. A locked attempt is rejected without hashing, so a flood of sign-ins can't burn the CPU quota of the hosting.
 - The session token is 32 random bytes; only its SHA-256 is stored. A session lives 90 days and is extended on use (at most once a day).
 - CORS only for `FRONTEND_ORIGINS`; no cookies are used.
 - `Cache-Control: no-store`, secure headers, 2 MB body limit, validation of every input, parameterized queries only, no error details in responses; the `Authorization` header is never logged.

@@ -110,7 +110,7 @@ type SyncRecord = {
 Books are read in the app; tapping a word or asking for a sentence translation calls `POST /api/lookup`.
 
 - `lang` is the language of the text, `target` the language of the answer (`pl`, `uk` or `en`; when they are equal the answer is a plain explanation in that language). `word.start` is the character offset of `word.text` in `sentence`; the sentence is at most 600 characters, the word at most 60.
-- The server asks free Groq models in order (`openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b`; each has its own daily limit) with a strict JSON schema, and takes the first answer that passes validation. A model that fails, times out (8 s) or answers off-schema is skipped.
+- The server asks free Groq models in order (`openai/gpt-oss-120b` → `openai/gpt-oss-20b`, both with low reasoning effort; each has its own limits, about 8K tokens a minute and 200K a day, and a lookup takes about 600 tokens) with a strict JSON schema, and takes the first answer that passes validation. A model that fails, times out (8 s) or answers off-schema is skipped. `qwen/qwen3.8-27b` was left out: in a comparison on Polish words it labelled most cases wrongly; medium reasoning on gpt-oss-120b cost 1.5× the tokens without being more accurate.
 - Answers are cached in `lookups` by a hash of the request, shared by all users, so a word in a sentence is asked about once. Only cache misses count toward a limit of 300 model calls per user per day (`lookup_usage`).
 - Only the sentence and the word are sent to Groq, never user data. Turn on Zero Data Retention in the Groq console (Data Controls).
 

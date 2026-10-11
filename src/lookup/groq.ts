@@ -11,7 +11,6 @@ export interface ChatModel {
 
 export const GROQ_MODELS: ChatModel[] = [
   { id: 'openai/gpt-oss-120b', reasoning: { reasoning_effort: 'low', include_reasoning: false } },
-  { id: 'qwen/qwen3.8-27b', reasoning: { reasoning_effort: 'none' } },
   { id: 'openai/gpt-oss-20b', reasoning: { reasoning_effort: 'low', include_reasoning: false } },
 ];
 

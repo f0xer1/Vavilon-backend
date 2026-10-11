@@ -4,6 +4,7 @@ import { createApp } from '../src/create-app.js';
 import type { Db } from '../src/db/db.js';
 import { runMigrations } from '../src/db/migrations.js';
 import { createPgliteDb, pgliteExecutor } from '../src/db/pglite.js';
+import type { Complete } from '../src/lookup/groq.js';
 
 export const ORIGIN = 'https://app.example.com';
 export const FOREIGN_ORIGIN = 'https://evil.example.com';
@@ -34,12 +35,17 @@ export interface TestContext {
   close: () => Promise<void>;
 }
 
-export async function setupTest(): Promise<TestContext> {
+export async function setupTest(options: { complete?: Complete } = {}): Promise<TestContext> {
   const pg = new PGlite();
   await runMigrations(pgliteExecutor(pg));
   const db = createPgliteDb(pg);
   const clock = createClock(START_TIME);
-  const app = createApp({ db, config: { frontendOrigins: [ORIGIN] }, now: clock.now });
+  const app = createApp({
+    db,
+    config: { frontendOrigins: [ORIGIN] },
+    now: clock.now,
+    complete: options.complete ?? null,
+  });
   return {
     pg,
     db,
@@ -47,7 +53,7 @@ export async function setupTest(): Promise<TestContext> {
     clock,
     reset: async () => {
       await pg.exec(
-        'truncate users, sessions, records cascade; update login_lockout set failed_logins = 0, locked_until = null',
+        'truncate users, sessions, records, lookups, lookup_usage cascade; update login_lockout set failed_logins = 0, locked_until = null',
       );
     },
     close: () => pg.close(),

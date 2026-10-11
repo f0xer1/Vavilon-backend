@@ -27,6 +27,7 @@ Locally they can go into `.env` (see `.env.example`).
 |---|---|
 | `DATABASE_URL` | Neon connection string (Dashboard → Connect). Without it, the local PGlite is used. |
 | `FRONTEND_ORIGINS` | Comma-separated frontend origins, e.g. `https://<frontend>.vercel.app`. Only they may send requests (CORS). Defaults to `http://localhost:5173` locally. |
+| `GROQ_API_KEY` | Optional. Key of a free [Groq](https://console.groq.com) account for word lookup in books. Without it `/api/lookup` answers `503`. Keep the account without a payment method, so going over the free limits returns errors instead of bills. |
 
 ## Migrations
 
@@ -54,7 +55,7 @@ Without a terminal (e.g. in a script) the username and password are read from st
 1. **Neon**: create a project and copy the connection string.
 2. Locally with `DATABASE_URL` in `.env`: `npm run migrate`, then `npm run user:create`.
 3. **Vercel**: import the repository. Hono is detected automatically, no `vercel.json` needed.
-4. Vercel → Settings → Environment Variables: `DATABASE_URL`, `FRONTEND_ORIGINS`.
+4. Vercel → Settings → Environment Variables: `DATABASE_URL`, `FRONTEND_ORIGINS`, optionally `GROQ_API_KEY` (mark it Sensitive). Never give it a `VITE_` prefix or put it in the frontend project.
 5. Vercel → Settings → Functions → Function Region: the region closest to the Neon project.
 6. Check: `curl https://<backend>.vercel.app/api/health` → `{"ok":true}`.
 
@@ -67,7 +68,7 @@ To keep the app from altering the schema, create a separate role in Neon (SQL Ed
 ```sql
 create role vavilon_app with login password '<long random password>';
 grant usage on schema public to vavilon_app;
-grant select, insert, update, delete on users, sessions, records to vavilon_app;
+grant select, insert, update, delete on users, sessions, records, login_lockout, lookups, lookup_usage to vavilon_app;
 grant usage, select on sequence records_version_seq to vavilon_app;
 ```
 
@@ -85,12 +86,13 @@ Everything except `/api/health` and `/api/auth/login` requires the `Authorizatio
 | `POST /api/auth/logout` | — | `204` |
 | `POST /api/auth/logout-all` | — | `204` |
 | `POST /api/sync` | `{ cursor: string \| null, changes: SyncRecord[] }` (≤ 500) | `200 { cursor, changes: SyncRecord[], hasMore }` (≤ 1000) |
+| `POST /api/lookup` | `{ lang, target, sentence, word: { text, start } \| null }` | word: `200 { lemma, lemmaTranslation, inContext, grammar, phrase, phraseTranslation }`; sentence: `200 { translation }` |
 
 `expiresAt` is milliseconds since the epoch.
 
 ```ts
 type SyncRecord = {
-  collection: 'courses' | 'blocks' | 'items' | 'events' | 'settings';
+  collection: 'courses' | 'blocks' | 'items' | 'events' | 'settings' | 'reading';
   id: string;
   updatedAt: number;
   deletedAt: number | null;
@@ -103,7 +105,16 @@ type SyncRecord = {
 - It then returns all records changed after `cursor` in ascending order. If there is nothing new, the same `cursor` comes back. `hasMore: true` means ask again right away with the new `cursor`.
 - Retrying a request is safe.
 
-Errors: `400 { error: "bad_request" }`, `401 { error: "unauthorized" }`, `404 { error: "not_found" }`, `413 { error: "too_large" }` (body > 2 MB), `500 { error: "internal" }`.
+### Word lookup
+
+Books are read in the app; tapping a word or asking for a sentence translation calls `POST /api/lookup`.
+
+- `lang` is the language of the text, `target` the language of the answer (`pl`, `uk` or `en`; when they are equal the answer is a plain explanation in that language). `word.start` is the character offset of `word.text` in `sentence`; the sentence is at most 600 characters, the word at most 60.
+- The server asks free Groq models in order (`openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b`; each has its own daily limit) with a strict JSON schema, and takes the first answer that passes validation. A model that fails, times out (8 s) or answers off-schema is skipped.
+- Answers are cached in `lookups` by a hash of the request, shared by all users, so a word in a sentence is asked about once. Only cache misses count toward a limit of 300 model calls per user per day (`lookup_usage`).
+- Only the sentence and the word are sent to Groq, never user data. Turn on Zero Data Retention in the Groq console (Data Controls).
+
+Errors: `400 { error: "bad_request" }`, `401 { error: "unauthorized" }`, `404 { error: "not_found" }`, `413 { error: "too_large" }` (body > 2 MB), `429 { error: "rate_limited" }` (daily lookup limit), `500 { error: "internal" }`, `503 { error: "unavailable" }` (no model key or every model failed).
 
 ## Security
 
@@ -122,6 +133,8 @@ Errors: `400 { error: "bad_request" }`, `401 { error: "unauthorized" }`, `404 { 
 npm run check      # types (tsc) + Biome + tests
 npm run format     # formatting
 ```
+
+Tests never call a real model. `test/secrets.test.ts` fails if a tracked file contains something that looks like an API key or a Neon connection string, or if an `.env` file other than `.env.example` is tracked.
 
 ## Structure
 
@@ -150,6 +163,13 @@ src/
     routes.ts           POST /api/sync
     schema.ts           validation
     store.ts            sync SQL
+  lookup/
+    routes.ts           POST /api/lookup
+    schema.ts           request and answer validation
+    prompt.ts           prompts and JSON schemas for the models
+    groq.ts             Groq chat request, model order
+    ask.ts              first valid answer from the model chain
+    store.ts            answer cache, daily limit
   db/                   Neon / PGlite, migrations
-test/                   tests (in-memory PGlite)
+test/                   tests (in-memory PGlite, fake models, no secrets in tracked files)
 ```

@@ -4,11 +4,13 @@ import { z } from 'zod';
 export interface Config {
   databaseUrl: string;
   frontendOrigins: string[];
+  groqApiKey: string | null;
 }
 
 const EnvSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is not set'),
   FRONTEND_ORIGINS: z.string().min(1, 'FRONTEND_ORIGINS is not set'),
+  GROQ_API_KEY: z.string().optional(),
 });
 
 export function loadConfig(env: Record<string, string | undefined>): Config {
@@ -19,6 +21,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   return {
     databaseUrl: parsed.data.DATABASE_URL,
     frontendOrigins: parseOrigins(parsed.data.FRONTEND_ORIGINS),
+    groqApiKey: parsed.data.GROQ_API_KEY?.trim() || null,
   };
 }
 

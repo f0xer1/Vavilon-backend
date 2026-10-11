@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const COLLECTIONS = ['courses', 'blocks', 'items', 'events', 'settings'] as const;
+export const COLLECTIONS = ['courses', 'blocks', 'items', 'events', 'settings', 'reading'] as const;
 export const MAX_PUSH = 500;
 export const MAX_PULL = 1000;
 

@@ -105,11 +105,17 @@ describe('lookup', () => {
     expect(calls[0]?.prompt.system).toContain('simple Polish, explaining instead of translating');
   });
 
-  it('falls back to the next model when one fails or answers off-schema', async () => {
-    replies = [new Error('429'), { lemma: '' }, WORD_INFO];
+  it('falls back to the next model when one fails', async () => {
+    replies = [new Error('429'), WORD_INFO];
     const res = await lookup(wordRequest);
     expect(res.status).toBe(200);
     expect(calls.map((call) => call.model)).toEqual(GROQ_MODELS.map((model) => model.id));
+  });
+
+  it('falls back to the next model when one answers off-schema', async () => {
+    replies = [{ lemma: '' }, WORD_INFO];
+    expect((await lookup(wordRequest)).status).toBe(200);
+    expect(calls).toHaveLength(2);
   });
 
   it('answers 503 and caches nothing when every model fails', async () => {
